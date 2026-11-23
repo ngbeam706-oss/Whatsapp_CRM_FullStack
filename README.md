@@ -304,7 +304,7 @@ Every security, tenancy or ownership change gets a test.
 
 ## Deploying to Netlify
 
-- Site: `monumental-semolina-e9f403` (team `itzvijay406`, Free plan, since 2026-11-12). Production visibility must be
+- Site: `monumental-semolina-e9f403` (account `itzvinay8`, Free plan, since 2026-11-23; before: `itzvijay406`). Production visibility must be
   **Public** (otherwise Meta's webhooks get 401). New teams protect new sites with "Netlify login" for all deploys:
   switch that off for production (Project configuration -> General -> Visitor access).
 - Moving to another account: `netlify logout`, `netlify login`, `netlify unlink`,

@@ -2,7 +2,26 @@
 
 **Status:** Round 1 + round 2 (validation, e2e, TanStack Query) **LIVE** since 2026-11-09 (deploy
 `6af1620ad21bbaf19a12970f`, shipped together with the admin console). TypeScript not started.
-**Last updated:** 2026-11-09
+**Last updated:** 2026-11-23 (browser data lock, below)
+
+## Browser data lock (2026-11-23; SQL `20261145_lock_browser_data.sql` run; LIVE with the move to account itzvinay8)
+Found in a full project review: since M1 every signed-in staff login (agents too) could read AND change its own
+business's `whatsapp_leads`, `whatsapp_messages`, `lead_notes`, `contact_events` straight through Supabase with its
+own token (policy "own business only", FOR ALL). That skipped lead ownership (`ensureCanAct`), private custom fields
+(never to agents), STOP handling and the activity log. Agents could also SELECT bot rules, catalog, AI settings,
+broadcasts and follow-ups; the Business Admin could insert / change / delete `staff_members` rows directly (no plan
+limit, no audit).
+- **SQL 20261145:** those 11 tables (+ the `campaign_stats` / `automation_stats` views) are server-only: policies
+  dropped, all grants revoked from anon / authenticated. `staff_members`: "owners manage staff" dropped, no browser
+  insert / update / delete; own-row read (sign-in, `requireStaff`) and the Business Admin's team read stay.
+- **Browser:** `saveCallRecording` (old call-link calls) no longer uploads to the public `call-recordings` bucket (it
+  never existed live; the file name held the phone number) or writes a chat line from the browser; the recording stays a
+  local link in that browser. WhatsApp calls are unchanged (server-side `callRecordings.cjs`).
+- **Test:** `tests/browserDataLock.test.cjs` (6; checked to fail without the SQL).
+- **Not changed:** re-running an OLD phase file (`20261106_*`) after this re-opens the tables ("staff full access");
+  run only new files. A re-run guard / test is a possible next step.
+- **Next:** user runs the SQL in Supabase, then deploy (ask first). After the deploy: sign in as an agent and a
+  manager and open Inbox, Pipeline, Leads, Bot Flow, Broadcasts (all through the server, so nothing should change).
 
 ## Goal
 Close the production gaps in the frontend and backend stack without changing the database. The user asked

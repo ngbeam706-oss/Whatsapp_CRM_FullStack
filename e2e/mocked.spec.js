@@ -3792,3 +3792,70 @@ test('Activity log: managers don\'t see it in the menu and the address shows "no
   await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Activity log' })).toHaveCount(0);
   expect(asked).toBe(0);
 });
+
+test('Bot Flow: a welcome button that opens one option directly is shown, plays on the phone, and is kept on save', async ({ page }) => {
+  const errors = watchErrors(page);
+  await fakeBackend(page);
+  await page.addInitScript(() => { try { localStorage.setItem('bot_flow_agent_seen_v1', '1'); } catch { /* */ } });
+  const catalog = {
+    foodBuiltIns: false, welcomeMessage: 'Welcome to Sunrise Clinic.',
+    welcomeButtons: [{ id: 'btn_menu', title: '🩺 Book appointment' }, { id: 'btn_info_visit', title: '📍 Timings & address' }, { id: 'btn_talk_staff', title: '💬 Talk to our team' }],
+    menuPrompt: 'Pick one:', menuButtonLabel: 'View options', enquireButtonLabel: '✅ Continue',
+    menuItems: [{ id: 'appt_new', title: 'New appointment', description: 'Book a visit' }, { id: 'info_visit', title: 'Timings & address', description: 'OPD timings', details: 'Our front desk will share the timings here.' }],
+    orderConfirmReply: 'Thanks!', staffNotificationReply: 'Our team will reply.',
+  };
+  let posted = null;
+  await page.route('**/api/bot-catalog', r => {
+    if (r.request().method() === 'POST') { posted = r.request().postDataJSON(); return r.fulfill({ json: { success: true, catalog: posted.catalog } }); }
+    return r.fulfill({ json: { success: true, catalog } });
+  });
+  await page.goto('/admin/settings/bot-flow');
+  const row = page.getByTestId('bf-shortcut');
+  await expect(row).toContainText('Opens: Timings & address', { timeout: 20000 });
+  await expect(row.getByRole('textbox')).toHaveValue('📍 Timings & address');
+  // The phone shows all three buttons, and the shortcut opens that option's details.
+  const phone = page.getByTestId('bot-phone');
+  await expect(phone.getByRole('button', { name: /Timings & address/ })).toBeVisible();
+  await phone.getByRole('button', { name: /Timings & address/ }).first().click();
+  await expect(phone).toContainText('Our front desk will share the timings here.');
+  // A 4th button isn't allowed (WhatsApp shows 3): the picker asks to turn one off first.
+  await expect(page.getByLabel('Add a button that opens one option')).toBeDisabled();
+  // Saving after an unrelated edit keeps the shortcut button, in its place.
+  await page.getByLabel('Button text for Timings & address').fill('📍 Where we are');
+  await page.getByRole('button', { name: /Save changes/ }).click();
+  await expect.poll(() => posted?.catalog?.welcomeButtons?.map(b => b.id)).toEqual(['btn_menu', 'btn_info_visit', 'btn_talk_staff']);
+  expect(posted.catalog.welcomeButtons[1].title).toBe('📍 Where we are');
+  expect(errors).toEqual([]);
+});
+
+test('Auto-replies: each button says what it does; editing a reply keeps its buttons working; a button can open one option', async ({ page }) => {
+  const errors = watchErrors(page);
+  await fakeBackend(page);
+  const catalog = { foodBuiltIns: false, welcomeMessage: 'Hi', welcomeButtons: [{ id: 'btn_menu', title: 'Book' }], menuItems: [{ id: 'info_visit', title: 'Timings & address', description: 'OPD timings' }], orderConfirmReply: 'Thanks', staffNotificationReply: 'Team' };
+  const rules = [{ id: 'mh_book_doctor', keyword: 'doctor', matchType: 'contains', responseType: 'buttons', responseText: 'Tap to book.', buttons: [{ id: 'btn_menu', title: '🩺 Book appointment' }, { id: 'btn_talk_staff', title: '💬 Talk to our team' }], isActive: true }];
+  const saved = [];
+  await page.route('**/api/bot-catalog', r => r.fulfill({ json: { success: true, catalog } }));
+  await page.route('**/api/bot-rules', r => {
+    if (r.request().method() === 'POST') { const b = r.request().postDataJSON(); saved.push(b.rule); return r.fulfill({ json: { success: true, rule: b.rule, rules: [b.rule] } }); }
+    return r.fulfill({ json: { success: true, rules } });
+  });
+  await page.goto('/admin/settings/keywords');
+  await expect(page.getByRole('heading', { name: 'Auto-replies' })).toBeVisible({ timeout: 20000 });
+  // Edit the existing reply, change only its text: its buttons keep their actions (never random codes).
+  await page.getByRole('button', { name: /edit/i }).first().click();
+  await expect(page.getByLabel('What button 1 does')).toHaveValue('btn_menu');
+  await expect(page.getByLabel('What button 2 does')).toHaveValue('btn_talk_staff');
+  await page.getByPlaceholder(/Enter the automated reply/).fill('Tap below to book a visit.');
+  await page.getByRole('button', { name: /Save|Update/ }).last().click();
+  await expect.poll(() => saved.at(-1)?.buttons?.map(b => b.id)).toEqual(['btn_menu', 'btn_talk_staff']);
+  // A new reply whose button opens one option directly.
+  await page.getByText('Add New Keyword Rule').click();
+  await page.getByPlaceholder(/price, diet/).fill('location');
+  await page.getByPlaceholder(/Enter the automated reply/).fill('Tap for our address.');
+  await page.getByRole('button', { name: /Text \+ Quick Buttons/ }).click();
+  await page.getByLabel('Button 1 text').fill('📍 Timings & address');
+  await page.getByLabel('What button 1 does').selectOption('btn_info_visit');
+  await page.getByRole('button', { name: 'Create Bot Rule' }).click();
+  await expect.poll(() => saved.at(-1)?.buttons).toEqual([{ id: 'btn_info_visit', title: '📍 Timings & address' }]);
+  expect(errors).toEqual([]);
+});

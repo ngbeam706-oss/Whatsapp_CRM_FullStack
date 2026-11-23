@@ -30,9 +30,17 @@ const ACTIONS = [
 const MAX_ITEMS = 9; // a WhatsApp list has 10 rows; the last one is "Talk to our team"
 const LIMITS = { button: 20, itemTitle: 24, itemDesc: 72, body: 1024 };
 
+// A welcome button can also open ONE option of the services list directly (id `btn_<item id>`, which the server's
+// bot understands), e.g. "📍 Timings & address". These are kept, shown and editable here (never dropped on save).
+const MAX_BUTTONS = 3; // WhatsApp shows at most 3 buttons under a message
+const shortcutId = (itemId: string) => `btn_${itemId}`;
+const isAction = (id: string) => ACTIONS.some(a => a.id === id);
+
 interface Draft {
   welcomeMessage: string;
   buttons: Record<string, { on: boolean; title: string }>;
+  /** The welcome buttons in the order customers see them: the 3 actions + any "open one option" buttons. */
+  order: string[];
   menuPrompt: string;
   menuButtonLabel: string;
   enquireButtonLabel: string;
@@ -48,9 +56,18 @@ function draftFrom(c: BotCatalog): Draft {
     const b = current.get(a.id);
     buttons[a.id] = { on: !!b, title: String(b?.title || a.defaultTitle) };
   }
+  // Buttons that open one option directly: kept as they are (in their saved order).
+  const items = Array.isArray(c.menuItems) ? c.menuItems : [];
+  const order: string[] = [];
+  for (const b of c.welcomeButtons || []) {
+    if (isAction(b.id)) order.push(b.id);
+    else if (items.some(i => shortcutId(i.id) === b.id)) { buttons[b.id] = { on: true, title: String(b.title || '') }; order.push(b.id); }
+  }
+  for (const a of ACTIONS) if (!order.includes(a.id)) order.push(a.id);
   return {
     welcomeMessage: c.welcomeMessage || '',
     buttons,
+    order,
     menuPrompt: c.menuPrompt || 'Here is what we offer. Tap an option to see the details:',
     menuButtonLabel: c.menuButtonLabel || 'View options',
     enquireButtonLabel: c.enquireButtonLabel || '✅ Book / Enquire',
@@ -120,9 +137,27 @@ export default function GenericBotFlow({ catalog, onSaveCatalog, onResetCatalog 
   const setButton = (id: string, patch: Partial<{ on: boolean; title: string }>) =>
     setDraft(d => ({ ...d, buttons: { ...d.buttons, [id]: { ...d.buttons[id], ...patch } } }));
 
-  const welcomeButtons: CatalogButton[] = useMemo(() => ACTIONS
-    .filter(a => draft.buttons[a.id]?.on)
-    .map(a => ({ id: a.id, title: (draft.buttons[a.id].title.trim() || a.defaultTitle).slice(0, LIMITS.button) })), [draft.buttons]);
+  // The item a shortcut button opens (null when that option was removed in step 2).
+  const itemOf = (id: string) => draft.menuItems.find(i => shortcutId(i.id) === id) || null;
+  const welcomeButtons: CatalogButton[] = useMemo(() => draft.order
+    .filter(id => draft.buttons[id]?.on && (isAction(id) || draft.menuItems.some(i => shortcutId(i.id) === id)))
+    .map(id => {
+      const a = ACTIONS.find(x => x.id === id);
+      const item = draft.menuItems.find(i => shortcutId(i.id) === id);
+      return { id, title: (draft.buttons[id].title.trim() || a?.defaultTitle || item?.title || '').slice(0, LIMITS.button) };
+    }), [draft.buttons, draft.order, draft.menuItems]);
+  const addShortcut = (itemId: string) => {
+    const item = draft.menuItems.find(i => i.id === itemId);
+    if (!item) return;
+    const id = shortcutId(item.id);
+    setDraft(d => ({ ...d, buttons: { ...d.buttons, [id]: { on: true, title: String(item.title).slice(0, LIMITS.button) } }, order: d.order.includes(id) ? d.order : [...d.order, id] }));
+  };
+  const removeShortcut = (id: string) => setDraft(d => {
+    const buttons = { ...d.buttons };
+    delete buttons[id];
+    return { ...d, buttons, order: d.order.filter(x => x !== id) };
+  });
+  const unusedItems = draft.menuItems.filter(i => !draft.order.includes(shortcutId(i.id)));
 
   // What the phone plays (a new object only when the text changes, so the preview restarts then).
   const phone: PhoneDraft = useMemo(() => ({
@@ -134,7 +169,8 @@ export default function GenericBotFlow({ catalog, onSaveCatalog, onResetCatalog 
   if (!draft.welcomeMessage.trim()) problems.push('Write a welcome message (step 1).');
   if (draft.welcomeMessage.length > LIMITS.body) problems.push(`The welcome message is longer than ${LIMITS.body} characters.`);
   if (!welcomeButtons.length) problems.push('Turn on at least one welcome button (step 1).');
-  for (const a of ACTIONS) if (draft.buttons[a.id]?.on && draft.buttons[a.id].title.length > LIMITS.button) problems.push(`Button "${draft.buttons[a.id].title}" is longer than ${LIMITS.button} characters.`);
+  if (welcomeButtons.length > MAX_BUTTONS) problems.push(`WhatsApp shows at most ${MAX_BUTTONS} buttons under the welcome: turn ${welcomeButtons.length - MAX_BUTTONS} off (step 1).`);
+  for (const id of draft.order) if (draft.buttons[id]?.on && draft.buttons[id].title.length > LIMITS.button) problems.push(`Button "${draft.buttons[id].title}" is longer than ${LIMITS.button} characters.`);
   if (draft.menuButtonLabel.length > LIMITS.button) problems.push(`The list button text is longer than ${LIMITS.button} characters.`);
   if (draft.enquireButtonLabel.length > LIMITS.button) problems.push(`The enquire button text is longer than ${LIMITS.button} characters.`);
 
@@ -242,9 +278,29 @@ export default function GenericBotFlow({ catalog, onSaveCatalog, onResetCatalog 
                   <textarea rows={3} className={inputCls} value={draft.welcomeMessage} onChange={e => set('welcomeMessage', e.target.value)} placeholder="Welcome to our business! 👋 How can we help you today?" />
                 </Field>
                 <div className="space-y-2">
-                  <div className="font-bold text-slate-700 text-xs">Buttons under the welcome (tick to show, type to rename)</div>
-                  {ACTIONS.map(a => {
-                    const b = draft.buttons[a.id];
+                  <div className="font-bold text-slate-700 text-xs">Buttons under the welcome (tick to show, type to rename; at most {MAX_BUTTONS})</div>
+                  {draft.order.map(id => {
+                    const a = ACTIONS.find(x => x.id === id);
+                    const b = draft.buttons[id];
+                    if (!b) return null;
+                    if (!a) {
+                      // A button that opens one option of the services list directly.
+                      const item = itemOf(id);
+                      return (
+                        <div key={id} data-testid="bf-shortcut" className={`border rounded-lg p-2.5 ${b.on ? 'border-teal-200 bg-teal-50/30' : 'border-slate-200'}`}>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 w-40 cursor-pointer">
+                              <input type="checkbox" checked={b.on} onChange={e => setButton(id, { on: e.target.checked })} aria-label={`Show ${b.title}`} />
+                              <span className="truncate">Opens: {item ? item.title : 'removed option'}</span>
+                            </label>
+                            <input className={`${inputCls} flex-1 min-w-40`} value={b.title} maxLength={LIMITS.button} disabled={!b.on} onChange={e => setButton(id, { title: e.target.value })} aria-label={`Button text for ${item ? item.title : id}`} />
+                            <Counter value={b.title} max={LIMITS.button} />
+                            <button type="button" onClick={() => removeShortcut(id)} className="p-1.5 rounded hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer" aria-label={`Remove the button for ${item ? item.title : id}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1.5">{item ? `Opens "${item.title}" straight away (its details with your step 2 button), without the list.` : 'Its option was removed in step 2, so customers don\'t see this button. Remove it.'}</p>
+                        </div>
+                      );
+                    }
                     return (
                       <div key={a.id} data-tour={`bf-btn-${a.id}`} className={`border rounded-lg p-2.5 ${b.on ? 'border-teal-200 bg-teal-50/30' : 'border-slate-200'}`}>
                         <div className="flex flex-wrap items-center gap-3">
@@ -262,6 +318,17 @@ export default function GenericBotFlow({ catalog, onSaveCatalog, onResetCatalog 
                       </div>
                     );
                   })}
+                  {unusedItems.length > 0 && (
+                    <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      <span className="font-semibold">Add a button that opens one option directly:</span>
+                      <select className={`${inputCls} w-auto`} value="" disabled={welcomeButtons.length >= MAX_BUTTONS}
+                        onChange={e => { if (e.target.value) addShortcut(e.target.value); }} aria-label="Add a button that opens one option">
+                        <option value="">{welcomeButtons.length >= MAX_BUTTONS ? `Turn a button off first (${MAX_BUTTONS} max)` : 'Pick an option from step 2…'}</option>
+                        {unusedItems.map(i => <option key={i.id} value={i.id}>{i.title}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {welcomeButtons.length > MAX_BUTTONS && <p className="text-xs text-red-700" role="alert">WhatsApp shows at most {MAX_BUTTONS} buttons: turn one off.</p>}
                 </div>
               </Step>
 

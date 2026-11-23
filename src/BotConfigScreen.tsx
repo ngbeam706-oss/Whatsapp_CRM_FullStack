@@ -1,24 +1,38 @@
 import { useState, type FormEvent } from 'react';
 import { Bot, Plus, Trash2, Edit2, X, Tag, MessageSquare, ToggleLeft, ToggleRight, Sparkles } from 'lucide-react';
-import type { BotRule } from './types';
+import type { BotRule, CatalogItem } from './types';
 
 interface BotConfigScreenProps {
   botRules: BotRule[];
   onSaveRule: (rule: BotRule) => void;
   onDeleteRule: (id: string) => void;
   onToggleRule: (id: string) => void;
+  /** The Bot Flow's services list: a reply's button can open one of them directly. */
+  menuItems?: CatalogItem[];
 }
 
-export default function BotConfigScreen({ botRules, onSaveRule, onDeleteRule, onToggleRule }: BotConfigScreenProps) {
+// What a reply's button does when the customer taps it (ids the server's bot understands, server/bot.cjs).
+const BUTTON_ACTIONS = [
+  { id: 'btn_menu', label: 'Open the services list' },
+  { id: 'btn_talk_staff', label: 'Talk to our team (the bot pauses)' },
+  { id: 'btn_raise_query', label: 'Raise a query' },
+];
+type ButtonRow = { action: string; title: string };
+const emptyRows = (): ButtonRow[] => [{ action: 'btn_menu', title: '' }, { action: 'btn_talk_staff', title: '' }, { action: 'btn_talk_staff', title: '' }];
+
+export default function BotConfigScreen({ botRules, onSaveRule, onDeleteRule, onToggleRule, menuItems = [] }: BotConfigScreenProps) {
   const [editingRule, setEditingRule] = useState<BotRule | null>(null);
   const [keyword, setKeyword] = useState('');
   const [matchType, setMatchType] = useState('contains'); // 'exact' or 'contains'
   const [responseType, setResponseType] = useState('text'); // 'text' or 'buttons'
   const [responseText, setResponseText] = useState('');
-  const [button1, setButton1] = useState('');
-  const [button2, setButton2] = useState('');
-  const [button3, setButton3] = useState('');
+  // Each button: what it does (a known action, one option of the services list, or the id it already had) + its text.
+  const [rows, setRows] = useState<ButtonRow[]>(emptyRows);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const setRow = (i: number, patch: Partial<ButtonRow>) => setRows(r => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const knownAction = (id: string) => BUTTON_ACTIONS.some(a => a.id === id) || menuItems.some(m => `btn_${m.id}` === id);
+  const actionLabel = (id: string) => BUTTON_ACTIONS.find(a => a.id === id)?.label
+    || (menuItems.find(m => `btn_${m.id}` === id) ? `Open "${menuItems.find(m => `btn_${m.id}` === id)?.title}"` : 'Keep what it does now');
 
   const openCreateModal = () => {
     setEditingRule(null);
@@ -26,9 +40,7 @@ export default function BotConfigScreen({ botRules, onSaveRule, onDeleteRule, on
     setMatchType('contains');
     setResponseType('text');
     setResponseText('');
-    setButton1('');
-    setButton2('');
-    setButton3('');
+    setRows(emptyRows());
     setIsModalOpen(true);
   };
 
@@ -38,9 +50,9 @@ export default function BotConfigScreen({ botRules, onSaveRule, onDeleteRule, on
     setMatchType(rule.matchType || 'contains');
     setResponseType(rule.responseType || 'text');
     setResponseText(rule.responseText || '');
-    setButton1(rule.buttons?.[0]?.title || '');
-    setButton2(rule.buttons?.[1]?.title || '');
-    setButton3(rule.buttons?.[2]?.title || '');
+    // Keep each button's own action (never replace it with a new code on save).
+    const existing: ButtonRow[] = (rule.buttons || []).slice(0, 3).map(b => ({ action: String(b.id || 'btn_talk_staff'), title: b.title || '' }));
+    setRows([...existing, ...emptyRows().slice(existing.length)]);
     setIsModalOpen(true);
   };
 
@@ -50,9 +62,8 @@ export default function BotConfigScreen({ botRules, onSaveRule, onDeleteRule, on
 
     const buttons: Array<{ id: string; title: string }> = [];
     if (responseType === 'buttons') {
-      if (button1.trim()) buttons.push({ id: `btn_${Date.now()}_1`, title: button1.trim() });
-      if (button2.trim()) buttons.push({ id: `btn_${Date.now()}_2`, title: button2.trim() });
-      if (button3.trim()) buttons.push({ id: `btn_${Date.now()}_3`, title: button3.trim() });
+      // WhatsApp needs a different id per button: the same action twice keeps only the first.
+      for (const r of rows) if (r.title.trim() && !buttons.some(b => b.id === r.action)) buttons.push({ id: r.action, title: r.title.trim().slice(0, 20) });
     }
 
     const payload: BotRule = {
@@ -290,32 +301,36 @@ export default function BotConfigScreen({ botRules, onSaveRule, onDeleteRule, on
               {responseType === 'buttons' && (
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
                   <label className="block font-bold text-slate-700 uppercase tracking-wider text-xs">
-                    Interactive Buttons (Max 3, up to 20 characters each)
+                    Buttons (max 3, up to 20 characters each; leave the text empty to skip one)
                   </label>
-                  <input
-                    type="text"
-                    maxLength={20}
-                    value={button1}
-                    onChange={(e) => setButton1(e.target.value)}
-                    placeholder="Button 1 (e.g. 🍱 Lunch Box)"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-wa-teal"
-                  />
-                  <input
-                    type="text"
-                    maxLength={20}
-                    value={button2}
-                    onChange={(e) => setButton2(e.target.value)}
-                    placeholder="Button 2 (e.g. 📋 Our services)"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-wa-teal"
-                  />
-                  <input
-                    type="text"
-                    maxLength={20}
-                    value={button3}
-                    onChange={(e) => setButton3(e.target.value)}
-                    placeholder="Button 3 (e.g. 💬 Talk to Staff)"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-wa-teal"
-                  />
+                  {rows.map((r, i) => (
+                    <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-2" data-testid="rule-button-row">
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={r.title}
+                        onChange={(e) => setRow(i, { title: e.target.value })}
+                        placeholder={`Button ${i + 1} text (e.g. ${i === 0 ? '🩺 Book appointment' : i === 1 ? '💬 Talk to our team' : '📍 Timings'})`}
+                        aria-label={`Button ${i + 1} text`}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-wa-teal"
+                      />
+                      <select
+                        value={r.action}
+                        onChange={(e) => setRow(i, { action: e.target.value })}
+                        aria-label={`What button ${i + 1} does`}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-wa-teal"
+                      >
+                        {BUTTON_ACTIONS.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+                        {menuItems.length > 0 && (
+                          <optgroup label="Open one option directly">
+                            {menuItems.map(m => <option key={m.id} value={`btn_${m.id}`}>Open "{m.title}"</option>)}
+                          </optgroup>
+                        )}
+                        {!knownAction(r.action) && <option value={r.action}>{actionLabel(r.action)}</option>}
+                      </select>
+                    </div>
+                  ))}
+                  <p className="text-xs text-slate-500">Each button needs its own action: the same action twice keeps only the first button.</p>
                 </div>
               )}
 

@@ -516,7 +516,8 @@ export default function App({ base, userEmail, userRole, onSignOut }: AppProps) 
     }
   };
 
-  const handleCallFinished = async (blob: Blob | null, contactOrCaller: CallParty, roomId: string | undefined) => {
+  // The caller and room are no longer needed: the recording stays in this browser (supabaseClient.saveCallRecording).
+  const handleCallFinished = async (blob: Blob | null, _caller?: CallParty, _roomId?: string) => {
     if (callTimerRef.current) {
       clearInterval(callTimerRef.current);
       callTimerRef.current = null;
@@ -531,16 +532,10 @@ export default function App({ base, userEmail, userRole, onSignOut }: AppProps) 
 
       setIsSavingRecording(true);
       try {
-        const savedUrl = await saveCallRecording({
-          phone: contactOrCaller?.phone || contactOrCaller?.number || '',
-          callerName: contactOrCaller?.name,
-          duration: callDuration,
-          blob,
-          roomId
-        });
+        const savedUrl = await saveCallRecording({ duration: callDuration, blob });
         if (savedUrl) setRecordingUrl(savedUrl);
 
-        showToast('Call ended & audio recording saved to Supabase!');
+        showToast('Call ended. You can play the recording here until you close this page.');
       } catch (e) {
         console.warn('Call recording save exception:', e);
       } finally {
@@ -737,7 +732,7 @@ export default function App({ base, userEmail, userRole, onSignOut }: AppProps) 
                     : <GenericBotFlow catalog={botCatalog} onSaveCatalog={handleSaveCatalog} onResetCatalog={handleResetCatalog} />
                 ))}
                 {screenRoute('bot_config', !botLoad.rulesLoaded ? <ScreenLoading /> : botLoad.rulesError ? <BotLoadError error={botLoad.rulesError} onRetry={retryBot} />
-                  : <BotConfigScreen botRules={botRules} onSaveRule={handleSaveBotRule} onDeleteRule={handleDeleteBotRule} onToggleRule={handleToggleBotRule} />)}
+                  : <BotConfigScreen botRules={botRules} onSaveRule={handleSaveBotRule} onDeleteRule={handleDeleteBotRule} onToggleRule={handleToggleBotRule} menuItems={botCatalog.menuItems || []} />)}
                 {screenRoute('ai', <AiAssistantScreen showToast={showToast} />)}
                 <Route path="*" element={<ScreenNotFound inbox={inbox} />} />
               </Routes>

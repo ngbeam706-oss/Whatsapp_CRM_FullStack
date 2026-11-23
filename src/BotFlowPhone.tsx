@@ -62,13 +62,19 @@ export default function BotFlowPhone({ draft }: { draft: PhoneDraft }) {
     } else if (id.startsWith('btn_confirm_')) {
       say({ from: 'customer', text: title }, { from: 'bot', text: draft.orderConfirmReply || '(Write the "After Book / Enquire" reply)' },
         { from: 'note', text: 'The chat moves to "Booked" in your Pipeline, and can start a follow-up.' });
+    } else {
+      // A welcome button that opens one option directly (id btn_<item id>), as the server's bot does.
+      const item = (draft.menuItems || []).find(i => `btn_${i.id}` === id);
+      if (item) openItem(item, title);
     }
   };
+  const openItem = (i: CatalogItem, customerText: string) =>
+    say({ from: 'customer', text: customerText }, { from: 'bot', text: itemDetails(i), buttons: [{ id: `btn_confirm_${i.id}`, title: draft.enquireButtonLabel || '✅ Book / Enquire' }, TALK] },
+      { from: 'note', text: 'Opening an item moves the chat from "New enquiry" to "In discussion".' });
   const pick = (i: CatalogItem | 'talk') => {
     setListOpen(false);
     if (i === 'talk') { tap(TALK.id, TALK.title); return; }
-    say({ from: 'customer', text: i.title }, { from: 'bot', text: itemDetails(i), buttons: [{ id: `btn_confirm_${i.id}`, title: draft.enquireButtonLabel || '✅ Book / Enquire' }, TALK] },
-      { from: 'note', text: 'Opening an item moves the chat from "New enquiry" to "In discussion".' });
+    openItem(i, i.title);
   };
   const restart = () => { setChat(start); setListOpen(false); setPaused(false); };
   // Only the latest bot message's buttons can be tapped (like a real chat moving on).

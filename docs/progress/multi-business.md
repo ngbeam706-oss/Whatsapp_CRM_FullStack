@@ -278,7 +278,11 @@ WhatsApp number, staff and data, strictly separated, on paid plans.
     owner's personal account, Free plan), site id `41a683e8-1731-436c-abbe-91618c5d82d2`, SAME name/URL
     monumental-semolina-e9f403. 11 env vars copied from local .env (+ PUBLIC_SITE_URL). Production visibility had
     to be set to Public (new teams default to team-login protection = 401 for everyone incl. Meta).
-  - **Moved again 2026-11-12** (that team's credits ran out): team `itzvijay406`, site id
+  - **Moved again 2026-11-23:** account `itzvinay8` ("itzvinay8's team"), site id `edcf6241-4d09-49d1-a8e4-9dbfebbe3fba`,
+    same name/URL. The first deploy had no env vars (API 503 for a few minutes); the old site's vars were then exported
+    with `--site <old id>`, imported, and redeployed. Verified: API 401 without login, public plans 200, forged webhook
+    401, signed webhook 200, Meta verification 200. Ships the browser data lock (SQL 20261145 run) + bot shortcut buttons.
+  - **Moved 2026-11-12** (that team's credits ran out): team `itzvijay406`, site id
     `51c3a9be-8f92-4d75-8675-21bbe0a91845`, same name/URL. 10 env vars from local .env (not PORT / NEXT_PUBLIC_*;
     PUBLIC_SITE_URL defaults to this address). Netlify-login protection switched off for production by the user.
     Deploy `6af54d3cefb5764229285b4c` (Phase H, staff onboarding, Broadcasts pictures, campaign renames).

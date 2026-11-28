@@ -300,6 +300,40 @@ test('the owner connects: token stored encrypted, first sync saves every page, t
   assert.strictEqual(r.ads.find(a => a.adId === '901').costPerChat, 250);
 });
 
+test('"Created in CRM": ads, campaigns and Needs-attention items made with the wizard are marked; Meta-made ones and launches of other businesses are not', async () => {
+  await connectA();
+  await ads.syncDue({ deadlineMs: 20000 });
+  db.ad_launches = [
+    // This business created ad 901 (ad set s1, campaign c1) from the CRM.
+    { id: 'l1', business_id: A, status: 'launched', campaign_id: 'c1', adset_id: 's1', ad_id: '901', spec: { text: 'never sent to the browser' } },
+    // Another business's launch claiming ad 902 must never mark this business's ad.
+    { id: 'l2', business_id: B, status: 'created', campaign_id: 'c9', adset_id: 's9', ad_id: '902' },
+  ];
+  const page = await request('GET', '/api/ads?days=30', { token: 'a-manager' });
+  const r = page.json().report;
+  const ad901 = r.ads.find(a => a.adId === '901');
+  const ad902 = r.ads.find(a => a.adId === '902');
+  assert.strictEqual(ad901.createdInCrm, true);
+  assert.strictEqual(ad901.adsetCreatedInCrm, true);
+  assert.strictEqual(ad902.createdInCrm, false, 'made in Meta (a launch of another business does not count)');
+  assert.strictEqual(r.campaigns.find(c => c.campaignId === 'c1').createdInCrm, true);
+  assert.ok(r.ads.every(a => typeof a.createdInCrm === 'boolean') && r.campaigns.every(c => typeof c.createdInCrm === 'boolean'));
+  assert.ok(!page.text.includes('never sent to the browser'), 'nothing else from ad_launches is returned');
+
+  db.ad_issues = [
+    { business_id: A, ad_id: '901', kind: 'review', ad_name: 'Snack Box', reasons: [], first_seen_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+    { business_id: A, ad_id: '902', kind: 'review', ad_name: 'Ragi Cookies', reasons: [], first_seen_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+  ];
+  const issues = (await request('GET', '/api/ads/issues', { token: 'a-manager' })).json().issues;
+  assert.strictEqual(issues.find(i => i.adId === '901').createdInCrm, true);
+  assert.strictEqual(issues.find(i => i.adId === '902').createdInCrm, false);
+
+  // Without any launches, everything is "made in Meta".
+  db.ad_launches = [];
+  const none = (await request('GET', '/api/ads?days=30', { token: 'a-manager' })).json().report;
+  assert.ok(none.ads.every(a => a.createdInCrm === false) && none.campaigns.every(c => c.createdInCrm === false));
+});
+
 test('a big account\'s first sync is spread over several worker runs and resumes where it stopped', async () => {
   await connectA();
   const row = db.business_ad_accounts[0];

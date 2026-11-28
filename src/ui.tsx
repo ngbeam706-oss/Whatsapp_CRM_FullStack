@@ -19,6 +19,20 @@ export const BUTTON = {
 } as const;
 
 // ---------------------------------------------------------------------------
+// "Created in CRM" pill: a Meta campaign / ad set / ad made with this app's own ad wizard
+// (the server's `createdInCrm` field on the Ads screens).
+// ---------------------------------------------------------------------------
+export function CreatedInCrmBadge({ level = 'ad' }: { level?: 'campaign' | 'adset' | 'ad' }) {
+  const what = level === 'campaign' ? 'campaign' : level === 'adset' ? 'ad set' : 'ad';
+  return (
+    <span className="inline-flex flex-shrink-0 items-center text-xs font-semibold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 whitespace-nowrap"
+      title={`This ${what} was created from this CRM`} aria-label={`Created in CRM: this ${what} was created from this CRM`} data-testid="created-in-crm">
+      Created in CRM
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page header: title, one line of help, actions on the right.
 // ---------------------------------------------------------------------------
 export function PageHeader({ icon: Icon, title, help, actions }: { icon?: IconType; title: ReactNode; help?: ReactNode; actions?: ReactNode }) {

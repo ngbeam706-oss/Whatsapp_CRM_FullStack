@@ -285,7 +285,7 @@ async function report(businessId, q = {}) {
   const source = String(q.source || '').slice(0, 80);
   const ls = require('./leadStatuses.cjs');
   const leadCols = 'phone,stage,source,assigned_to,created_at,first_ad_id,first_ad_at,last_ad_id,last_ad_at';
-  const [insights, adLeads, allLeads, statuses, settings] = await Promise.all([
+  const [insights, adLeads, allLeads, statuses, settings, crm] = await Promise.all([
     readAll(`ad_insights_daily?select=date,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,spend,impressions,clicks,conversations&business_id=eq.${biz}&ad_account_id=eq.${account.ad_account_id}&date=gte.${istDay(p.prevFrom)}&order=date.asc`, 50000),
     // With the inbox "Done" reason and the booking value when those columns exist.
     // With the import marker (SQL 20261142) when it exists, else without it.
@@ -295,6 +295,7 @@ async function report(businessId, q = {}) {
     readAll(`whatsapp_leads?select=stage,source,first_ad_id,created_at&business_id=eq.${biz}&created_at=gte.${encodeURIComponent(p.from)}&created_at=lt.${encodeURIComponent(p.to)}`),
     ls.listFor(biz),
     dbRequest(`ad_conversion_settings?business_id=eq.${biz}&select=booking_value`),
+    require('./ads.cjs').crmCreatedIds(biz),
   ]);
   if (insights.error) return { error: 'Could not read ad results. Has the Ads SQL been run?' };
   const avgValue = settings.ok && settings.data?.[0]?.booking_value != null ? Number(settings.data[0].booking_value) : null;
@@ -326,11 +327,26 @@ async function report(businessId, q = {}) {
       range: { from: p.from, to: p.to, days: p.days, previousFrom: p.prevFrom, previousTo: p.prevTo },
       currency: account.currency || 'INR', attribution, filters: { ...filters, source }, avgValue,
       ...now,
+      campaigns: markCreatedInCrm(now.campaigns, crm),
       previous: before.totals,
       sources: bySource(allLeads.rows, statuses, source),
       campaignsList,
     },
   };
+}
+
+/**
+ * "Created in CRM" on every campaign / ad set / ad row of the funnel (pure).
+ * @param {Row[]} campaigns @param {{ campaigns: Set<string>, adsets: Set<string>, ads: Set<string> }} crm
+ */
+function markCreatedInCrm(campaigns, crm) {
+  return campaigns.map(c => ({
+    ...c, createdInCrm: !!c.campaignId && crm.campaigns.has(String(c.campaignId)),
+    adsets: (c.adsets || []).map((/** @type {Row} */ s) => ({
+      ...s, createdInCrm: !!s.adsetId && crm.adsets.has(String(s.adsetId)),
+      ads: (s.ads || []).map((/** @type {Row} */ a) => ({ ...a, createdInCrm: crm.ads.has(String(a.adId)) })),
+    })),
+  }));
 }
 
 // ---- CSV ------------------------------------------------------------------------------------
@@ -354,4 +370,4 @@ function csvOf(funnel) {
   return toCsv(head, rows);
 }
 
-module.exports = { buildFunnel, bySource, period, report, csvOf, median, isExistingCustomer };
+module.exports = { buildFunnel, markCreatedInCrm, bySource, period, report, csvOf, median, isExistingCustomer };

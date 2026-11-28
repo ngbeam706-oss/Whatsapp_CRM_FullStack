@@ -532,6 +532,24 @@ add with the same audience in 2 steps, grouped list, Edit of a shared ad).
 - Whether the token can list Instagram media: it may need `instagram_basic`, and the error says so.
 - The shape of `boost_eligibility_info`: we read `eligible_to_boost` and `boost_ineligible_reason`.
 
+### "Created in CRM" badge — built 2026-11-28, local (no SQL; branch `claude/ads-created-in-crm-badge-411ace`)
+- **API field `createdInCrm` (boolean)** on every campaign / ad set / ad row the Ads screens get: true when its Meta id
+  is in this business's `ad_launches` (`campaign_id` / `adset_id` / `ad_id`, written by `createAd` / `launch` /
+  `addToCampaign`), else false. Same name and meaning in the new backend (built in parallel).
+- `server/ads.cjs` `crmCreatedIds(biz)`: ONE query per request (`ad_launches?business_id=eq.<biz>&select=campaign_id,adset_id,ad_id`),
+  only ids, never anything else from `ad_launches`. Used by:
+  - `GET /api/ads` report: `campaigns[]`, `ads[]` (+ `adsetCreatedInCrm` for each ad's ad set), `alerts[]`;
+  - `GET /api/ads/issues` (Needs attention items);
+  - `GET /api/ads/manage` rows at every level (`adsManage.list`);
+  - `POST /api/ads/funnel` campaigns → ad sets → ads (`adsFunnel.markCreatedInCrm`, pure).
+- UI: `CreatedInCrmBadge` in `src/ui.tsx` (violet pill, `text-xs`, aria-label + title). Shown on Ad results
+  (campaign cards, ad cards, Needs attention, cost alerts), Manage (under the name at every level) and Funnel
+  (campaign, ad set and ad rows). Ad results has a new filter "Created anywhere / in CRM / in Meta". The old
+  browser-side badge (from `/api/ads/launches`) is gone.
+- Tests: `adsB` (report + issues; another business's launch never marks), `adsManage` (all three levels), `adsFunnel`.
+- Not marked: copies made with "Duplicate" (`adWatch.copyAd` doesn't write `ad_launches`), and anything whose
+  launch row was deleted ("Delete" of a created ad). Launches that failed have no Meta ids, so they mark nothing.
+
 ### F. Multi-business onboarding. Size M (after Business Verification + Advanced access)
 - [ ] "Connect Meta Ads" button using Facebook Login for Business; each business picks its own ad account.
 - [ ] Request Advanced access for `ads_read`, `ads_management`, `business_management`, `pages_show_list`,

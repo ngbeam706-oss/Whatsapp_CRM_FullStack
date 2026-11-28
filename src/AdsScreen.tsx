@@ -8,7 +8,7 @@ import { useApi, refreshApi, errorOf } from './queryClient';
 import type { Role, ShowToast } from './types';
 import MetaSetupGuide from './MetaSetupGuide';
 import AdsFunnel from './AdsFunnel';
-import { EmptyState, LoadError, SkeletonCards, SkeletonRows } from './ui';
+import { CreatedInCrmBadge, EmptyState, LoadError, SkeletonCards, SkeletonRows } from './ui';
 import { ADS_GUIDE } from './metaGuides';
 
 // Each tab's code downloads when the tab is first opened (the Ads page is the biggest screen).
@@ -49,6 +49,8 @@ interface CampaignRow {
   firstDate?: string; lastDate?: string;
   spend: number; impressions: number; clicks: number; ctr?: number | null;
   metaConversations: number; chats: number; converted: number; costPerChat: number | null; costPerConverted: number | null;
+  /** Made with this CRM's "Create WhatsApp ads" wizard (server: ad_launches ids). */
+  createdInCrm?: boolean;
 }
 interface AdRow {
   adId: string; adName: string | null; campaignId: string | null; campaignName: string | null; adsetId: string | null;
@@ -56,8 +58,10 @@ interface AdRow {
   spend: number; impressions: number; reach: number; clicks: number; ctr?: number | null; costPerClick?: number | null;
   metaConversations: number; newContacts: number; returning: number; chats: number; converted: number;
   costPerChat: number | null; costPerConverted: number | null; costPerMetaConversation: number | null;
+  /** The ad / its ad set was made with this CRM's wizard. */
+  createdInCrm?: boolean; adsetCreatedInCrm?: boolean;
 }
-interface CostAlert { adId: string; adName: string | null; kind: 'chat' | 'conversion'; spend: number; count: number; cost: number; max: number }
+interface CostAlert { adId: string; adName: string | null; kind: 'chat' | 'conversion'; spend: number; count: number; cost: number; max: number; createdInCrm?: boolean }
 /** The WhatsApp number an ad opens (server/ads.cjs adNumbersView): inCrm = one of this business's numbers here. */
 interface AdNumber { phone: string | null; viaPage: boolean; label: string | null; inCrm: boolean }
 interface AdsReport {
@@ -250,7 +254,7 @@ export default function AdsScreen({ userRole, showToast, basePath }: { userRole:
 // ---------------------------------------------------------------------------
 // F1/F3: ads Meta rejected or flagged (with Meta's reasons) and ads the CRM paused for cost.
 // ---------------------------------------------------------------------------
-interface AdIssue { adId: string; kind: 'review' | 'auto_paused'; adName: string | null; status: string | null; reasons: string[]; since: string; acknowledged: boolean; acknowledgedBy: string | null }
+interface AdIssue { adId: string; kind: 'review' | 'auto_paused'; adName: string | null; status: string | null; reasons: string[]; since: string; acknowledged: boolean; acknowledgedBy: string | null; createdInCrm?: boolean }
 
 const ATTENTION_OPEN_KEY = 'ads_attention_open_v1';
 
@@ -302,6 +306,7 @@ function NeedsAttention({ showToast, numbers }: { showToast?: ShowToast; numbers
             <div className="flex flex-wrap items-center gap-2">
               <span className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded ${i.kind === 'auto_paused' ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-800'}`}>{label(i)}</span>
               <strong className="text-slate-800">{i.adName || `Ad ${i.adId}`}</strong>
+              {i.createdInCrm && <CreatedInCrmBadge />}
               <span className="text-xs text-slate-400">since {new Date(i.since).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
             </div>
             {numbers?.[i.adId] && <div className="mt-0.5"><AdNumberLine n={numbers[i.adId]} /></div>}
@@ -505,6 +510,9 @@ function Results({ report, alertSettings, onChanged, showToast }: ResultsProps) 
 const PAGE_SIZE = 10;
 type Tab = 'campaigns' | 'ads';
 type StatusFilter = 'all' | 'active' | 'paused' | 'other';
+/** Where an item was made: this CRM's wizard or Meta (Ads Manager). */
+type OriginFilter = 'all' | 'crm' | 'meta';
+const originOk = (o: OriginFilter, crm?: boolean) => o === 'all' || (o === 'crm') === !!crm;
 type SortKey = 'latest' | 'spend' | 'chats' | 'costPerChat';
 const SORTS: Record<SortKey, string> = { latest: 'Latest first', spend: 'Highest spend', chats: 'Most chats', costPerChat: 'Lowest cost per chat' };
 const PAUSED = new Set(['PAUSED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED']);
@@ -531,6 +539,7 @@ function ResultTabs({ report, busyAd, onToggle, onBudget, onCopy }: ResultTabsPr
   const [tab, setTab] = useState<Tab>('campaigns');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
+  const [origin, setOrigin] = useState<OriginFilter>('all');
   const [sort, setSort] = useState<SortKey>('latest');
   const [campaignFilter, setCampaignFilter] = useState<CampaignRow | null>(null);
   const [pages, setPages] = useState<Record<Tab, number>>({ campaigns: 1, ads: 1 });
@@ -546,11 +555,11 @@ function ResultTabs({ report, busyAd, onToggle, onBudget, onCopy }: ResultTabsPr
 
   const q = query.trim().toLowerCase();
   const campaigns = report.campaigns
-    .filter(c => (status === 'all' || campaignGroup(c) === status) && (!q || c.campaignName.toLowerCase().includes(q)))
+    .filter(c => (status === 'all' || campaignGroup(c) === status) && originOk(origin, c.createdInCrm) && (!q || c.campaignName.toLowerCase().includes(q)))
     .sort(sorter<CampaignRow>(sort));
   const ads = report.ads
     .filter(a => !campaignFilter || a.campaignId === campaignFilter.campaignId)
-    .filter(a => (status === 'all' || statusGroup(a.status) === status) &&
+    .filter(a => (status === 'all' || statusGroup(a.status) === status) && originOk(origin, a.createdInCrm) &&
       (!q || [a.adName, a.adId, a.campaignName, a.adsetName].some(v => String(v || '').toLowerCase().includes(q))))
     .sort(sorter<AdRow>(sort));
 
@@ -565,9 +574,6 @@ function ResultTabs({ report, busyAd, onToggle, onBudget, onCopy }: ResultTabsPr
   const thumbsQuery = useApi<{ thumbnails: Record<string, AdThumb> }>(`/api/ads/thumbnails?ids=${pageAdIds.join(',')}`,
     { enabled: pageAdIds.length > 0, staleTime: 40 * 60000 });
   const thumbs = thumbsQuery.data?.thumbnails || {};
-  // Ads made with "Create an ad" get a small badge.
-  const launches = useApi<{ launches: Array<{ ad_id?: string | null }> }>('/api/ads/launches', { enabled: tab === 'ads', staleTime: 5 * 60000 });
-  const crmMade = new Set((launches.data?.launches || []).map(l => String(l.ad_id || '')).filter(Boolean));
   const [previewAd, setPreviewAd] = useState<AdRow | null>(null);
 
   const tabBtn = (t: Tab, label: string, count: number, icon: ReactNode) => (
@@ -597,6 +603,11 @@ function ResultTabs({ report, busyAd, onToggle, onBudget, onCopy }: ResultTabsPr
           <option value="paused">{tab === 'campaigns' ? 'Not running' : 'Paused'}</option>
           {tab === 'ads' && <option value="other">Other (in review, issues…)</option>}
         </select>
+        <select value={origin} onChange={e => change(setOrigin)(e.target.value as OriginFilter)} aria-label="Created where" className={`${inputCls} !w-auto`}>
+          <option value="all">Created anywhere</option>
+          <option value="crm">Created in CRM</option>
+          <option value="meta">Created in Meta</option>
+        </select>
         <select value={sort} onChange={e => change(setSort)(e.target.value as SortKey)} aria-label="Sort" className={`${inputCls} !w-auto`}>
           {(Object.keys(SORTS) as SortKey[]).map(k => <option key={k} value={k}>{SORTS[k]}</option>)}
         </select>
@@ -622,7 +633,7 @@ function ResultTabs({ report, busyAd, onToggle, onBudget, onCopy }: ResultTabsPr
           <ul className="space-y-2">
             {ads.slice(start, start + PAGE_SIZE).map(a => (
               <AdItem key={a.adId} a={a} currency={currency} flagged={flagged.has(a.adId)} busy={busyAd === a.adId}
-                thumb={thumbs[a.adId]} onPreview={() => setPreviewAd(a)} crmMade={crmMade.has(a.adId)} number={report.adNumbers?.[a.adId]}
+                thumb={thumbs[a.adId]} onPreview={() => setPreviewAd(a)} number={report.adNumbers?.[a.adId]}
                 open={open === a.adId} onOpen={() => setOpen(open === a.adId ? null : a.adId)} onToggle={() => onToggle(a)} onBudget={() => onBudget(a)} onCopy={() => onCopy(a)} />
             ))}
           </ul>
@@ -748,6 +759,7 @@ function CampaignItem({ c, currency, onViewAds }: { c: CampaignRow; currency: st
               {running ? `${c.activeAds} of ${c.ads} ads active` : 'Not running'}
             </span>
             <h3 className="text-sm font-semibold text-slate-800 truncate" title={c.campaignName}>{c.campaignName}</h3>
+            {c.createdInCrm && <CreatedInCrmBadge level="campaign" />}
           </div>
           <p className="text-xs mt-0.5" style={{ color: INK.secondary }}>
             Ran {fmtRange(c.firstDate, c.lastDate)} · {fmtNum(c.ads)} ad{c.ads === 1 ? '' : 's'}{c.adsets ? ` in ${c.adsets} ad set${c.adsets === 1 ? '' : 's'}` : ''}
@@ -768,11 +780,11 @@ function CampaignItem({ c, currency, onViewAds }: { c: CampaignRow; currency: st
 }
 
 interface AdItemProps {
-  a: AdRow; currency: string; flagged: boolean; busy: boolean; open: boolean; thumb?: AdThumb; crmMade?: boolean; number?: AdNumber;
+  a: AdRow; currency: string; flagged: boolean; busy: boolean; open: boolean; thumb?: AdThumb; number?: AdNumber;
   onOpen: () => void; onToggle: () => void; onBudget: () => void; onPreview: () => void; onCopy: () => void;
 }
 
-function AdItem({ a, currency, flagged, busy, open, thumb, crmMade, number, onOpen, onToggle, onBudget, onPreview, onCopy }: AdItemProps) {
+function AdItem({ a, currency, flagged, busy, open, thumb, number, onOpen, onToggle, onBudget, onPreview, onCopy }: AdItemProps) {
   const canToggle = a.status === 'ACTIVE' || a.status === 'PAUSED';
   const name = a.adName || `Ad ${a.adId}`;
   return (
@@ -787,7 +799,7 @@ function AdItem({ a, currency, flagged, busy, open, thumb, crmMade, number, onOp
           <div className="flex items-center gap-2">
             <StatusBadge status={a.status} />
             {flagged && <span className="flex items-center gap-0.5 text-xs font-semibold text-red-700"><AlertTriangle className="w-3 h-3" /> Over cost alert</span>}
-            {crmMade && <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">Created in CRM</span>}
+            {a.createdInCrm && <CreatedInCrmBadge />}
             <h3 className="text-sm font-semibold text-slate-800 truncate" title={name}>{name}</h3>
           </div>
           <p className="text-xs mt-0.5 truncate" style={{ color: INK.secondary }} title={`${a.campaignName || ''} › ${a.adsetName || ''}`}>
@@ -982,7 +994,7 @@ function AlertsCard({ settings, alerts, windowDays, currency, onSaved, showToast
         <ul className="mt-2 space-y-1 text-xs text-red-800">
           {alerts.map(x => (
             <li key={`${x.adId}-${x.kind}`}>
-              <strong>{x.adName || x.adId}</strong>: {money(x.spend, currency)} spent, {x.count ? `${money(x.cost, currency)} per ${x.kind}` : `no ${x.kind === 'chat' ? 'chats' : 'conversions'} yet`} (limit {money(x.max, currency)}) in the last {windowDays} day{windowDays === 1 ? '' : 's'}.
+              <strong>{x.adName || x.adId}</strong>{x.createdInCrm && <> <CreatedInCrmBadge /></>}: {money(x.spend, currency)} spent, {x.count ? `${money(x.cost, currency)} per ${x.kind}` : `no ${x.kind === 'chat' ? 'chats' : 'conversions'} yet`} (limit {money(x.max, currency)}) in the last {windowDays} day{windowDays === 1 ? '' : 's'}.
             </li>
           ))}
           <li className="text-red-700/80">Check the ad, then pause it or lower its budget from the table below. Conversions are counted when staff move a chat to Booked, so recent days can look worse than they are.</li>

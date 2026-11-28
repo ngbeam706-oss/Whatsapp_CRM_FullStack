@@ -193,6 +193,25 @@ test('the funnel counts only this business\'s ads and leads; CSV export works', 
   assert.ok(csv.text.includes('Knee camp') && !csv.text.includes('Lotus'));
 });
 
+test('"Created in CRM" on funnel campaigns, ad sets and ads: own launches only', async () => {
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  // A second Sunrise ad made in Meta (campaign 1002 / ad set 102 / ad 12).
+  db.ad_insights_daily.push({ business_id: SUN, ad_account_id: 'act_1', date: today, ad_id: '12', ad_name: 'Meta ad', adset_id: '102', adset_name: 'M', campaign_id: '1002', campaign_name: 'Meta camp', spend: 50, impressions: 10, clicks: 1, conversations: 0 });
+  db.ad_launches = [
+    { id: 'l1', business_id: SUN, status: 'launched', campaign_id: '1001', adset_id: '101', ad_id: '11' },
+    { id: 'l2', business_id: LOTUS, status: 'launched', campaign_id: '1002', adset_id: '102', ad_id: '12' }, // another business
+  ];
+  const f = (await request('POST', '/api/ads/funnel', 'af-manager', { days: 7 })).json.funnel;
+  const knee = f.campaigns.find(c => c.campaignId === '1001');
+  const meta = f.campaigns.find(c => c.campaignId === '1002');
+  assert.equal(knee.createdInCrm, true);
+  assert.equal(knee.adsets[0].createdInCrm, true);
+  assert.equal(knee.adsets[0].ads[0].createdInCrm, true);
+  assert.equal(meta.createdInCrm, false);
+  assert.equal(meta.adsets[0].createdInCrm, false);
+  assert.equal(meta.adsets[0].ads[0].createdInCrm, false);
+});
+
 test('status history is written on every change path: staff, bot, Add lead, moving chats when a status is removed', async () => {
   // Staff (Inbox / Pipeline), with a booking value.
   const r = await inbox.updateContact('919000000001', { stage: 'completed', bookingValue: 1800 }, MANAGER);

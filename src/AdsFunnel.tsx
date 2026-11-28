@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Download, Info, TrendingDown, TrendingUp } f
 import { api, errorMessage, inputInlineCls } from './broadcastUtils';
 import { apiFetch } from './apiClient';
 import { useApi } from './queryClient';
-import { BUTTON, LoadError, SkeletonRows } from './ui';
+import { BUTTON, CreatedInCrmBadge, LoadError, SkeletonRows } from './ui';
 import { useFilterOptions } from './leadFilterUtils';
 import type { ShowToast, TeamResponse } from './types';
 
@@ -15,9 +15,10 @@ interface Metrics {
   existing?: number; newPeople?: number; existingShare?: Num;
   revenue: number; valued: number; costPerChat: Num; costPerWorking: Num; costPerWon: Num; costPerDone: Num; wonRate: Num; roas: Num;
 }
-interface AdRow extends Metrics { adId: string; name: string }
-interface AdsetRow extends Metrics { adsetId: string | null; name: string; ads: AdRow[] }
-interface CampaignRow extends Metrics { campaignId: string | null; name: string; adsets: AdsetRow[]; lostReasons: Record<string, number>; medianDaysToWon: Num }
+// createdInCrm: made with this CRM's "Create WhatsApp ads" wizard (server: ad_launches ids).
+interface AdRow extends Metrics { adId: string; name: string; createdInCrm?: boolean }
+interface AdsetRow extends Metrics { adsetId: string | null; name: string; ads: AdRow[]; createdInCrm?: boolean }
+interface CampaignRow extends Metrics { campaignId: string | null; name: string; adsets: AdsetRow[]; lostReasons: Record<string, number>; medianDaysToWon: Num; createdInCrm?: boolean }
 interface Funnel {
   range: { from: string; to: string; days: number }; currency: string; attribution: 'first' | 'last'; avgValue: Num;
   totals: Metrics & { medianDaysToWon: Num; medianFirstReplyMin: Num }; previous: Metrics & { medianDaysToWon: Num; medianFirstReplyMin: Num };
@@ -239,6 +240,9 @@ function Trend({ rows, money }: { rows: Funnel['trend']; money: (n: Num) => stri
   );
 }
 
+const withBadge = (name: string, crm: boolean | undefined, level: 'adset' | 'ad') =>
+  (crm ? <span className="inline-flex flex-wrap items-center gap-2">{name}<CreatedInCrmBadge level={level} /></span> : name);
+
 function CampaignTable({ rows, money }: { rows: CampaignRow[]; money: (n: Num) => string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (!rows.length) return <p className="text-xs text-slate-500">No ad results or ad chats in this period.</p>;
@@ -259,12 +263,12 @@ function CampaignTable({ rows, money }: { rows: CampaignRow[]; money: (n: Num) =
         <tbody className="divide-y divide-slate-100">
           {rows.flatMap(c => {
             const ck = `c-${c.campaignId}`;
-            const out = [row(ck, <span>{c.name}{Object.keys(c.lostReasons).length > 0 && <span className="ml-2 font-normal text-slate-500">lost: {Object.entries(c.lostReasons).map(([r, n]) => `${LOST_REASON[r] || r} ${n}`).join(', ')}</span>}{c.medianDaysToWon !== null && <span className="ml-2 font-normal text-slate-500">· {c.medianDaysToWon} days to book</span>}</span>, c, 0, () => setOpen(o => ({ ...o, [ck]: !o[ck] })), open[ck])];
+            const out = [row(ck, <span>{c.name}{c.createdInCrm && <span className="ml-2 font-normal"><CreatedInCrmBadge level="campaign" /></span>}{Object.keys(c.lostReasons).length > 0 && <span className="ml-2 font-normal text-slate-500">lost: {Object.entries(c.lostReasons).map(([r, n]) => `${LOST_REASON[r] || r} ${n}`).join(', ')}</span>}{c.medianDaysToWon !== null && <span className="ml-2 font-normal text-slate-500">· {c.medianDaysToWon} days to book</span>}</span>, c, 0, () => setOpen(o => ({ ...o, [ck]: !o[ck] })), open[ck])];
             if (open[ck]) {
               for (const s of c.adsets) {
                 const sk = `${ck}-s-${s.adsetId}`;
-                out.push(row(sk, s.name, s, 1, () => setOpen(o => ({ ...o, [sk]: !o[sk] })), open[sk]));
-                if (open[sk]) for (const a of s.ads) out.push(row(`${sk}-a-${a.adId}`, a.name, a, 2));
+                out.push(row(sk, withBadge(s.name, s.createdInCrm, 'adset'), s, 1, () => setOpen(o => ({ ...o, [sk]: !o[sk] })), open[sk]));
+                if (open[sk]) for (const a of s.ads) out.push(row(`${sk}-a-${a.adId}`, withBadge(a.name, a.createdInCrm, 'ad'), a, 2));
               }
             }
             return out;

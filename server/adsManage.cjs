@@ -152,12 +152,15 @@ async function list(staff, q = {}) {
   const got = await fetchLevel(ctx, level, parent, q.refresh === '1' || q.refresh === true);
   if ('error' in got) return { error: got.error };
   const from = istDay(Date.now() - (days - 1) * 86400000);
-  const [ins, leads, statuses] = await Promise.all([
+  const [ins, leads, statuses, crm] = await Promise.all([
     dbRequest(`ad_insights_daily?business_id=eq.${ctx.id}&date=gte.${from}&select=ad_id,adset_id,campaign_id,spend,impressions,clicks,conversations&limit=50000`),
     dbRequest(`whatsapp_leads?business_id=eq.${ctx.id}&first_ad_id=not.is.null&first_ad_at=gte.${from}&select=first_ad_id,stage&limit=50000`),
     require('./leadStatuses.cjs').listFor(ctx.id),
+    ads.crmCreatedIds(ctx.id),
   ]);
   const ls = require('./leadStatuses.cjs');
+  // "Created in CRM" badge: items made with the CRM's own wizard (ad_launches ids, this business only).
+  const crmSet = level === 'campaign' ? crm.campaigns : level === 'adset' ? crm.adsets : crm.ads;
   const totals = totalsByLevel(ins.ok && Array.isArray(ins.data) ? ins.data : [], leads.ok && Array.isArray(leads.data) ? leads.data : [],
     (stage) => ls.CONVERTED_TYPES.includes(ls.typeOf(statuses, stage)));
   const factor = factorOf(ctx.row.currency);
@@ -175,7 +178,7 @@ async function list(staff, q = {}) {
   sum.spend = Math.round(sum.spend * 100) / 100;
   return {
     level, parent: parent || null, days, delivery, currency: ctx.row.currency || 'INR',
-    rows: rows.map(r => ({ ...r, metaUrl: adsManagerUrl(ctx.row.ad_account_id, level, r.id) })),
+    rows: rows.map(r => ({ ...r, createdInCrm: crmSet.has(r.id), metaUrl: adsManagerUrl(ctx.row.ad_account_id, level, r.id) })),
     totals: { ...sum, costPerChat: sum.chats ? Math.round((sum.spend / sum.chats) * 100) / 100 : null },
     total: got.items.length, truncated: !!got.more,
     canEditAll: staff.role === 'owner',

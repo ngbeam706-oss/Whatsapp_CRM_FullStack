@@ -122,6 +122,17 @@ _setStaffForToken('m-agent', { id: 'u3', email: 'agent@sun.test', role: 'agent',
 _setStaffForToken('m-small', { id: 'u4', email: 'owner@small.test', role: 'owner', businessId: S, businessName: 'Small' });
 const posts = () => graph.filter(g => g.method === 'POST');
 
+test('"Created in CRM" on every level: only launches of this business mark an item', async () => {
+  db.ad_launches = [
+    { id: 'l1', business_id: A, status: 'launched', campaign_id: '101', adset_id: '201', ad_id: '301' },
+    { id: 'l2', business_id: S, status: 'created', campaign_id: '102', adset_id: '202', ad_id: '302' }, // another business
+  ];
+  const flags = async (path) => Object.fromEntries((await request('GET', path, 'm-manager')).json.rows.map(x => [x.id, x.createdInCrm]));
+  assert.deepEqual(await flags('/api/ads/manage?level=campaign&delivery=all'), { 101: true, 102: false, 103: false });
+  assert.deepEqual(await flags('/api/ads/manage?level=adset&delivery=all'), { 201: true, 202: false });
+  assert.deepEqual(await flags('/api/ads/manage?level=ad&delivery=all'), { 301: true, 302: false, 303: false });
+});
+
 test('pure: totals per campaign / ad set / ad from Meta rows and CRM chats; booked = converted statuses', () => {
   const t = manage.totalsByLevel(
     [{ ad_id: '1', adset_id: 'S', campaign_id: 'C', spend: 10, impressions: 100, clicks: 3, conversations: 2 }, { ad_id: '2', adset_id: 'S', campaign_id: 'C', spend: 5.5, impressions: 50, clicks: 1, conversations: 1 }],

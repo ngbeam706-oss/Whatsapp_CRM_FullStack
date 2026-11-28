@@ -865,6 +865,27 @@ async function readAll(path) {
   return out;
 }
 
+/**
+ * "Created in CRM": the Meta campaign / ad set / ad ids this business created from the CRM's own wizard
+ * (ad_launches, written by adCreate createAd / launch / addToCampaign). One query per request, this business only;
+ * only the ids are read. Copies made with "Duplicate" (adWatch.copyAd) are not recorded, so they count as made in Meta.
+ * @param {unknown} businessId
+ * @returns {Promise<{ campaigns: Set<string>, adsets: Set<string>, ads: Set<string> }>}
+ */
+async function crmCreatedIds(businessId) {
+  const id = requireBusinessId(businessId);
+  /** @type {{ campaigns: Set<string>, adsets: Set<string>, ads: Set<string> }} */
+  const out = { campaigns: new Set(), adsets: new Set(), ads: new Set() };
+  const r = await dbRequest(`ad_launches?business_id=eq.${id}&select=campaign_id,adset_id,ad_id&limit=10000`).catch(() => null);
+  if (!r?.ok || !Array.isArray(r.data)) return out;
+  for (const x of r.data) {
+    if (x.campaign_id) out.campaigns.add(String(x.campaign_id));
+    if (x.adset_id) out.adsets.add(String(x.adset_id));
+    if (x.ad_id) out.ads.add(String(x.ad_id));
+  }
+  return out;
+}
+
 /** Ads page data for the last `days` days (owner/manager; plan-gated by the caller). @param {unknown} businessId @param {{ days?: number }} [options] */
 async function report(businessId, { days = 30 } = {}) {
   const id = requireBusinessId(businessId);
@@ -881,10 +902,11 @@ async function report(businessId, { days = 30 } = {}) {
   const win = dayStart(settings.windowDays);
   const readFrom = win.day < startDay ? win.day : startDay;
   try {
-    const [insights, rawLeads, statusList] = await Promise.all([
+    const [insights, rawLeads, statusList, crm] = await Promise.all([
       readAll(`ad_insights_daily?select=date,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,effective_status,spend,impressions,reach,clicks,conversations&business_id=eq.${id}&ad_account_id=eq.${row.ad_account_id}&date=gte.${readFrom}&order=date.asc`),
       readAll(`whatsapp_leads?select=stage,first_ad_id,first_ad_at,first_ad_headline,last_ad_id,last_ad_at,last_ad_headline&business_id=eq.${id}&or=(first_ad_id.not.is.null,last_ad_id.not.is.null)`),
       require('./leadStatuses.cjs').listFor(id),
+      crmCreatedIds(id),
     ]);
     // Conversions by the business's own status TYPES (won / done / repeat), not their names.
     const leads = require('./leadStatuses.cjs').byType(statusList, rawLeads);
@@ -895,7 +917,11 @@ async function report(businessId, { days = 30 } = {}) {
       : [];
     // The WhatsApp number each ad opens (from the hourly sync).
     const adNumbers = await adNumbersView(id, row, summary.ads.map((/** @type {Row} */ a) => String(a.adId))).catch(() => ({}));
-    return { report: { range: { from, days: span, startDay }, currency: row.currency || 'INR', ...summary, alerts, alertWindowDays: settings.windowDays, adNumbers } };
+    // "Created in CRM" badge: campaigns / ads (and each ad's ad set) made with the CRM's wizard.
+    const markedAds = summary.ads.map((/** @type {Row} */ a) => ({ ...a, createdInCrm: crm.ads.has(String(a.adId)), adsetCreatedInCrm: !!a.adsetId && crm.adsets.has(String(a.adsetId)) }));
+    const markedCampaigns = summary.campaigns.map((/** @type {Row} */ c) => ({ ...c, createdInCrm: !!c.campaignId && crm.campaigns.has(String(c.campaignId)) }));
+    const markedAlerts = alerts.map(a => ({ ...a, createdInCrm: crm.ads.has(String(a.adId)) }));
+    return { report: { range: { from, days: span, startDay }, currency: row.currency || 'INR', ...summary, campaigns: markedCampaigns, ads: markedAds, alerts: markedAlerts, alertWindowDays: settings.windowDays, adNumbers } };
   } catch (err) {
     return { error: errText(err) };
   }
@@ -923,6 +949,7 @@ module.exports = {
   manualSync,
   syncDue,
   report,
+  crmCreatedIds,
   CONVERSATION_ACTION,
   // For server/adCreate.cjs (phase D): the business's Meta connection and Graph calls.
   controlContext,

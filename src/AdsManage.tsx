@@ -3,7 +3,7 @@ import { Layers, RefreshCw, Search, ChevronRight, ExternalLink, Pencil, Wallet, 
 import { api, errorMessage, inputCls, inputInlineCls } from './broadcastUtils';
 import { useApi, refreshApi, errorOf, setApiData } from './queryClient';
 import { useConfirm } from './confirm';
-import { BUTTON, EmptyState, Modal, SkeletonRows, LoadError } from './ui';
+import { BUTTON, CreatedInCrmBadge, EmptyState, Modal, SkeletonRows, LoadError } from './ui';
 import type { ShowToast } from './types';
 
 type Level = 'campaign' | 'adset' | 'ad';
@@ -12,6 +12,8 @@ interface Row {
   dailyBudget: number | null; lifetimeBudget: number | null; budgetRemaining: number | null; start: string | null; end: string | null; created: string | null;
   whatsapp: boolean | null; canToggle: boolean; spend: number; impressions: number; clicks: number; metaChats: number; chats: number; booked: number;
   costPerChat: number | null; metaUrl: string;
+  /** Made with this CRM's "Create WhatsApp ads" wizard (server: ad_launches ids). */
+  createdInCrm?: boolean;
 }
 interface ManageView {
   level: Level; parent: string | null; days: number; delivery: string; currency: string; rows: Row[];
@@ -135,7 +137,10 @@ export default function AdsManage({ showToast }: { showToast: ShowToast }) {
                       <td className="px-3 py-2 max-w-[18rem]">
                         {r.level === 'ad' ? <span className="font-semibold text-slate-800 block truncate" title={r.name}>{r.name}</span>
                           : <button className="font-semibold text-wa-teal hover:underline text-left block truncate max-w-full cursor-pointer" title={r.name} onClick={() => open(r)}>{r.name}</button>}
-                        <span className="text-xs text-slate-500">{[r.objective ? OBJECTIVE[r.objective] || r.objective : '', r.whatsapp ? 'WhatsApp' : '', `ID ${r.id}`].filter(Boolean).join(' · ')}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {r.createdInCrm && <CreatedInCrmBadge level={r.level} />}
+                          <span className="text-xs text-slate-500">{[r.objective ? OBJECTIVE[r.objective] || r.objective : '', r.whatsapp ? 'WhatsApp' : '', `ID ${r.id}`].filter(Boolean).join(' · ')}</span>
+                        </span>
                       </td>
                       <td className="px-3 py-2"><span className={`text-xs px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${deliveryCls(r.delivery)}`}>{DELIVERY[r.delivery] || r.delivery.toLowerCase()}</span></td>
                       {level !== 'ad' && (

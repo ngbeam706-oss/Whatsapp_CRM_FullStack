@@ -133,11 +133,12 @@ async function listIssues(staff) {
   if (!(await ads.adsEnabled(biz))) return { issues: [], unread: 0, billingProblem: null };
   const r = await dbRequest(`ad_issues?business_id=eq.${biz}&select=ad_id,kind,ad_name,status,reasons,first_seen_at,updated_at,acknowledged_at,acknowledged_by&order=updated_at.desc&limit=50`);
   const rows = r.ok && Array.isArray(r.data) ? r.data : [];
+  const crm = rows.length ? await ads.crmCreatedIds(biz) : null;
   return {
     // A payment / account problem (Meta pauses every ad): on the Ads menu badge until it is fixed.
     billingProblem: await require('./adBilling.cjs').problemOf(biz).catch(() => null),
     issues: rows.map((/** @type {Row} */ x) => ({
-      adId: x.ad_id, kind: x.kind, adName: x.ad_name, status: x.status, reasons: Array.isArray(x.reasons) ? x.reasons : [],
+      adId: x.ad_id, kind: x.kind, adName: x.ad_name, status: x.status, createdInCrm: !!crm?.ads.has(String(x.ad_id)), reasons: Array.isArray(x.reasons) ? x.reasons : [],
       since: x.first_seen_at, updatedAt: x.updated_at, acknowledged: !!x.acknowledged_at, acknowledgedBy: x.acknowledged_by || null,
     })),
     unread: rows.filter((/** @type {Row} */ x) => !x.acknowledged_at).length,

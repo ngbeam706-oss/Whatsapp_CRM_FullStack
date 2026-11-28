@@ -532,7 +532,7 @@ add with the same audience in 2 steps, grouped list, Edit of a shared ad).
 - Whether the token can list Instagram media: it may need `instagram_basic`, and the error says so.
 - The shape of `boost_eligibility_info`: we read `eligible_to_boost` and `boost_ineligible_reason`.
 
-### "Created in CRM" badge — built 2026-11-28, local (no SQL; branch `claude/ads-created-in-crm-badge-411ace`)
+### "Created in CRM" badge — LIVE 2026-11-28, deploy 6b0abd45ef0ca1611928d4bb (no SQL; branch `claude/ads-created-in-crm-badge-411ace`, not merged into main yet)
 - **API field `createdInCrm` (boolean)** on every campaign / ad set / ad row the Ads screens get: true when its Meta id
   is in this business's `ad_launches` (`campaign_id` / `adset_id` / `ad_id`, written by `createAd` / `launch` /
   `addToCampaign`), else false. Same name and meaning in the new backend (built in parallel).

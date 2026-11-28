@@ -631,7 +631,7 @@ rule and first/last ad tracking, so only do that if the trigger itself causes a 
   ads), spend/chats/cost, "Open in Meta Ads Manager". CSP: `frame-src https://business.facebook.com
   https://www.facebook.com` added (img-src already allowed https:). Managers + Business Admin only.
   Live check on Mayura: 10/10 thumbnails in one call (1.7 s), preview frame for mobile + Instagram.
-- **2026-11-28: the frame is gone.** Meta now returns `www.facebook.com/ads/api/preview_iframe.php` links and
+- **2026-11-28: the frame is gone (LIVE, deploy 6b0ac1c6bebc90c768b0b1d4).** Meta now returns `www.facebook.com/ads/api/preview_iframe.php` links and
   the browser showed "www.facebook.com refused to connect" for every placement (Facebook's error / login page
   sends `X-Frame-Options: DENY`; most likely it wants a Facebook sign-in, which Chrome doesn't send inside
   another site's frame — not confirmed with a live link). A cross-site frame's failure can't be detected, so the

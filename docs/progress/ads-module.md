@@ -631,6 +631,13 @@ rule and first/last ad tracking, so only do that if the trigger itself causes a 
   ads), spend/chats/cost, "Open in Meta Ads Manager". CSP: `frame-src https://business.facebook.com
   https://www.facebook.com` added (img-src already allowed https:). Managers + Business Admin only.
   Live check on Mayura: 10/10 thumbnails in one call (1.7 s), preview frame for mobile + Instagram.
+- **2026-11-28: the frame is gone.** Meta now returns `www.facebook.com/ads/api/preview_iframe.php` links and
+  the browser showed "www.facebook.com refused to connect" for every placement (Facebook's error / login page
+  sends `X-Frame-Options: DENY`; most likely it wants a Facebook sign-in, which Chrome doesn't send inside
+  another site's frame — not confirmed with a live link). A cross-site frame's failure can't be detected, so the
+  dialog now draws the ad itself (`DrawnAdPreview` in `src/AdsScreen.tsx`: Facebook mobile / desktop feed,
+  Instagram feed, Story shapes from `image`/`thumbnail`, text, headline, button) and offers **"Open Meta's
+  preview"** (the same link, new tab, `noopener noreferrer`). Server unchanged; the CSP `frame-src` entry is now unused.
   Tests: `tests/adsPreview.test.cjs` (4) + the Ads page e2e (thumbnails, Preview, placement switch).
 
 ## Decisions and gotchas

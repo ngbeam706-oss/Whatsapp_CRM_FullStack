@@ -8,7 +8,7 @@ import { useApi, refreshApi, errorOf } from './queryClient';
 import type { Role, ShowToast } from './types';
 import MetaSetupGuide from './MetaSetupGuide';
 import AdsFunnel from './AdsFunnel';
-import { CreatedInCrmBadge, EmptyState, LoadError, SkeletonCards, SkeletonRows } from './ui';
+import { CreatedInCrmBadge, EmptyState, LoadError, Skeleton, SkeletonCards, SkeletonRows } from './ui';
 import { ADS_GUIDE } from './metaGuides';
 
 // Each tab's code downloads when the tab is first opened (the Ads page is the biggest screen).
@@ -656,21 +656,79 @@ function ResultTabs({ report, busyAd, onToggle, onBudget, onCopy }: ResultTabsPr
 interface AdThumb { thumbnailUrl: string | null; headline?: string }
 interface AdPreview {
   adId: string; name: string; status: string | null; format: string; formats: string[]; frameUrl: string | null;
-  image: string | null; text: string; headline: string; cta: string;
+  image: string | null; thumbnail?: string | null; text: string; headline: string; cta: string;
 }
 const FORMAT_LABEL: Record<string, string> = {
   MOBILE_FEED_STANDARD: 'Facebook mobile', INSTAGRAM_STANDARD: 'Instagram feed', INSTAGRAM_STORY: 'Story', DESKTOP_FEED_STANDARD: 'Facebook desktop',
 };
-const FRAME_SIZE: Record<string, [number, number]> = {
-  MOBILE_FEED_STANDARD: [340, 560], INSTAGRAM_STANDARD: [340, 600], INSTAGRAM_STORY: [320, 600], DESKTOP_FEED_STANDARD: [500, 560],
-};
+const FRAME_WIDTH: Record<string, number> = { MOBILE_FEED_STANDARD: 340, INSTAGRAM_STANDARD: 340, INSTAGRAM_STORY: 300, DESKTOP_FEED_STANDARD: 480 };
+/** Meta's button type ("whatsapp message") as the button reads on the ad. */
+const ctaLabel = (cta: string) => (!cta || /whatsapp/.test(cta) ? 'Send WhatsApp message' : cta.charAt(0).toUpperCase() + cta.slice(1));
+
+/**
+ * The ad drawn by the CRM from its own picture and words, shaped like the chosen placement.
+ * Meta's own preview page can't be shown inside the CRM (www.facebook.com refuses to be framed when the
+ * browser has no Facebook sign-in in a frame), so it opens in a new tab instead.
+ */
+function DrawnAdPreview({ p, format }: { p: AdPreview; format: string }) {
+  const img = p.image || p.thumbnail || null;
+  const cta = ctaLabel(p.cta);
+  const picture = (cls: string) => img
+    ? <img src={img} alt="Ad picture" referrerPolicy="no-referrer" className={`w-full ${cls} object-cover bg-slate-200`} />
+    : <div className={`w-full ${cls} bg-slate-200 flex items-center justify-center text-slate-400`}><ImageIcon className="w-8 h-8" aria-hidden="true" /></div>;
+  const avatar = <span className="w-8 h-8 rounded-full bg-slate-300 flex-shrink-0" aria-hidden="true" />;
+  const sponsored = (dark = false) => (
+    <div className="flex items-center gap-2 min-w-0">
+      {avatar}
+      <div className="min-w-0">
+        <div className={`h-2.5 w-24 rounded ${dark ? 'bg-white/70' : 'bg-slate-300'}`} aria-hidden="true" />
+        <div className={`text-xs mt-0.5 ${dark ? 'text-white/90' : 'text-slate-500'}`}>Sponsored</div>
+      </div>
+    </div>
+  );
+  const width = FRAME_WIDTH[format] || 340;
+
+  if (format === 'INSTAGRAM_STORY') {
+    return (
+      <div className="relative rounded-2xl overflow-hidden bg-slate-900 shadow" style={{ width, aspectRatio: '9 / 16' }} data-testid="drawn-preview">
+        {img && <img src={img} alt="Ad picture" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />}
+        <div className="absolute inset-x-0 top-0 p-3 bg-gradient-to-b from-black/50 to-transparent">{sponsored(true)}</div>
+        <div className="absolute inset-x-0 bottom-0 p-3 pt-10 bg-gradient-to-t from-black/70 to-transparent text-center">
+          {p.headline && <p className="text-xs font-semibold text-white mb-2 line-clamp-2">{p.headline}</p>}
+          <span className="inline-block px-4 py-1.5 rounded-full bg-white text-slate-900 text-xs font-semibold">{cta}</span>
+        </div>
+      </div>
+    );
+  }
+  if (format === 'INSTAGRAM_STANDARD') {
+    return (
+      <div className="bg-white rounded-lg shadow overflow-hidden" style={{ width }} data-testid="drawn-preview">
+        <div className="p-2.5">{sponsored()}</div>
+        {picture('aspect-square')}
+        <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 text-xs font-semibold text-sky-700">{cta}<ChevronRight className="w-4 h-4" aria-hidden="true" /></div>
+        <div className="px-3 py-2"><p className="text-xs text-slate-800 whitespace-pre-wrap break-words leading-6 line-clamp-3">{p.text || p.headline}</p></div>
+      </div>
+    );
+  }
+  // Facebook mobile / desktop feed
+  return (
+    <div className="bg-white rounded-lg shadow overflow-hidden" style={{ width }} data-testid="drawn-preview">
+      <div className="p-3">{sponsored()}</div>
+      {p.text && <div className="px-3 pb-2"><p className={`text-xs text-slate-800 whitespace-pre-wrap break-words leading-6 ${format === 'DESKTOP_FEED_STANDARD' ? 'line-clamp-4' : 'line-clamp-3'}`}>{p.text}</p></div>}
+      {picture(format === 'DESKTOP_FEED_STANDARD' ? 'aspect-[1.91/1]' : 'aspect-square')}
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50">
+        <p className="text-xs font-semibold text-slate-800 line-clamp-2 min-w-0">{p.headline || 'WhatsApp'}</p>
+        <span className="flex-shrink-0 px-3 py-1.5 rounded-md bg-slate-200 text-slate-800 text-xs font-semibold">{cta}</span>
+      </div>
+    </div>
+  );
+}
 
 function AdPreviewDialog({ ad, currency, onClose }: { ad: AdRow; currency: string; onClose: () => void }) {
   const [format, setFormat] = useState('MOBILE_FEED_STANDARD');
   const q = useApi<AdPreview>(`/api/ads/ads/${ad.adId}/preview?format=${format}`, { keepPrevious: true, staleTime: 40 * 60000 });
   const p = q.data && q.data.adId === ad.adId ? q.data : null;
   const error = errorOf(q);
-  const [w, h] = FRAME_SIZE[format] || FRAME_SIZE.MOBILE_FEED_STANDARD;
   const name = ad.adName || `Ad ${ad.adId}`;
 
   return (
@@ -694,14 +752,21 @@ function AdPreviewDialog({ ad, currency, onClose }: { ad: AdRow; currency: strin
         </div>
 
         <div className="p-4 grid md:grid-cols-[auto_1fr] gap-5 items-start">
-          <div className="flex justify-center bg-slate-100 rounded-xl p-3 min-h-[300px] min-w-[300px]">
-            {error ? <p className="text-xs text-red-700 self-center max-w-[260px] text-center">{error}</p>
-              : !p || q.isFetching && q.data?.format !== format ? <p className="text-xs text-slate-500 self-center">Asking Meta for the preview…</p>
-                : p.frameUrl
-                  ? <iframe key={p.frameUrl} src={p.frameUrl} title={`Meta preview: ${FORMAT_LABEL[format]}`} width={w} height={h} className="bg-white rounded-lg border-0 max-w-full" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" />
-                  : p.image
-                    ? <img src={p.image} alt="" referrerPolicy="no-referrer" className="max-w-[320px] max-h-[500px] rounded-lg object-contain" />
-                    : <p className="text-xs text-slate-500 self-center">Meta has no preview for this placement.</p>}
+          <div className="flex flex-col items-center gap-2 bg-slate-100 rounded-xl p-3 min-h-[300px] md:min-w-[320px] max-w-full overflow-hidden">
+            {error ? <LoadError error={error} onRetry={() => q.refetch()} className="self-stretch" />
+              : !p || q.isFetching && q.data?.format !== format
+                ? <div className="w-full max-w-[340px] space-y-2" aria-busy="true" aria-label="Loading the preview"><Skeleton className="h-8 w-40" /><Skeleton className="h-64 w-full" /><Skeleton className="h-8 w-full" /></div>
+                : (
+                  <>
+                    <div className="max-w-full overflow-x-auto"><DrawnAdPreview p={p} format={format} /></div>
+                    <p className="text-xs text-slate-500 text-center max-w-[340px]">Drawn by the CRM from the ad&apos;s picture and words: close to the real ad, not exact.</p>
+                    {p.frameUrl && (
+                      <a href={p.frameUrl} target="_blank" rel="noopener noreferrer" className={`${btnSecondary} inline-flex items-center gap-1`}>
+                        Open Meta&apos;s preview <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </>
+                )}
           </div>
           <div className="space-y-3 min-w-0 text-sm">
             {p && (
@@ -709,7 +774,7 @@ function AdPreviewDialog({ ad, currency, onClose }: { ad: AdRow; currency: strin
                 {p.headline && <div><div className="text-xs uppercase tracking-wide text-slate-400 font-semibold">Headline</div><div className="font-semibold text-slate-800">{p.headline}</div></div>}
                 <div>
                   <div className="text-xs uppercase tracking-wide text-slate-400 font-semibold">Ad text</div>
-                  <p className="text-slate-700 whitespace-pre-wrap break-words text-[13px] leading-relaxed">{p.text || '–'}</p>
+                  <p className="text-slate-700 whitespace-pre-wrap break-words text-xs leading-relaxed">{p.text || '–'}</p>
                 </div>
                 {p.cta && <div><div className="text-xs uppercase tracking-wide text-slate-400 font-semibold">Button</div><span className="inline-block mt-0.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold capitalize">{p.cta}</span></div>}
               </>
@@ -723,7 +788,7 @@ function AdPreviewDialog({ ad, currency, onClose }: { ad: AdRow; currency: strin
             <a href={`https://adsmanager.facebook.com/adsmanager/manage/ads?selected_ad_ids=${ad.adId}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-wa-teal hover:underline">
               Open in Meta Ads Manager <ExternalLink className="w-3 h-3" />
             </a>
-            <p className="text-xs text-slate-400">The preview is drawn by Meta and may take a few seconds. If it stays blank, check that you're allowed to view this ad account in Meta.</p>
+            <p className="text-xs text-slate-400">&quot;Open Meta&apos;s preview&quot; shows Meta&apos;s exact rendering in a new tab (it needs you signed in to Facebook there; the link stops working after a while, so reopen this window for a fresh one).</p>
           </div>
         </div>
       </div>

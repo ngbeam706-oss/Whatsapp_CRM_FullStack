@@ -1,4 +1,4 @@
-# Ad source in the chat ("where did this lead come from?") — S1 + S2 built 2026-11-28, local (not deployed)
+# Ad source in the chat ("where did this lead come from?") — S1 + S2 LIVE 2026-11-28, deploy 6b0ac6c8f02ba9d819b9217e (no SQL; branch `claude/ads-created-in-crm-badge-411ace`, not merged into main yet)
 
 ## Goal
 When an agent opens a chat, they see at a glance **which ad, ad set and campaign** brought the customer,

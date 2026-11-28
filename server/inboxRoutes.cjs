@@ -113,6 +113,9 @@ router.post('/leads/export', requireManager, validate({ body: B.leadsQuery }), a
   res.send('csv' in r ? r.csv : '');
 });
 router.post('/leads/delete', requireManager, validate({ body: B.leadsQuery }), async (req, res) => reply(res, await leadsTools.deleteLeads(req.staff, req.body || {})));
+// "Came from": the ad / ad set / campaign of a chat and a link to the ad (server/adSource.cjs). The number goes
+// in the body, never the address.
+router.post('/inbox/ad-source', validate({ body: B.customerDetails }), async (req, res) => reply(res, await require('./adSource.cjs').forLead(req.staff, (req.body || {}).phone)));
 router.get('/inbox/:phone', phone, async (req, res) => {
   const r = await inbox.getConversation(req.staff.businessId, String(req.params.phone));
   if (r.error) return res.status(404).json({ success: false, error: r.error });

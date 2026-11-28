@@ -19,10 +19,12 @@ import AddLeadModal from './AddLeadModal';
 import { ImportedBadge, ReturnedBadge, RenameButton } from './leadNames';
 import { otherWaName, useRenameLead } from './leadNameUtils';
 import type { Me, ShowToast, TeamResponse } from './types';
+import { AdSourceCard } from './AdSource';
 
 interface LeadRow {
   phone: string; name: string | null; stage: string; source: string | null; tags: string[] | null; assigned_to: string | null;
   created_at: string | null; last_contacted_at: string | null; opted_out: boolean | null; first_ad_headline: string | null; last_ad_headline: string | null;
+  first_ad_id?: string | null; last_ad_id?: string | null;
   wa_name?: string | null; returned_at?: string | null; returned_after_days?: number | null; imported_at?: string | null; import_id?: string | null; import_name?: string | null;
 }
 interface SearchResult { total: number; leads: LeadRow[]; capped: boolean }
@@ -212,6 +214,7 @@ export default function LeadsScreen({ me, showToast, onOpenChat }: { me: Me; sho
           <div className="p-4 space-y-3">
             <div className="text-xs text-slate-500 font-mono">+{detailsOf.phone}</div>
             <CustomerDetailsCard phone={detailsOf.phone} showToast={showToast} compact />
+            <AdSourceCard contact={detailsOf} />
             <button onClick={() => onOpenChat(detailsOf.phone)} className={BUTTON.secondary}>Open the chat</button>
           </div>
         </Drawer>

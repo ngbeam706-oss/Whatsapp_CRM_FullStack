@@ -27,6 +27,7 @@ import { REFRESH } from './usePolling';
 import { useApi, refreshApi, errorOf } from './queryClient';
 import ContactQueries from './ContactQueries';
 import CustomerDetailsCard from './CustomerDetailsCard';
+import { AdSourceCard, AdSourceChip } from './AdSource';
 import {
   useSavedReplies, slashQuery, fillReply, SlashPicker, SavedReplyChips, SavedRepliesManager, AttachButton, MessageMedia, hasMedia, isMediaLabel,
   CloseChatButton, ClosedBanner, AlertBell, CLOSE_REASONS,
@@ -41,8 +42,6 @@ import {
 const NO_CONTACTS: InboxContact[] = [];
 const NO_STAFF: StaffMember[] = [];
 const sameEmail = (a: string | null | undefined, b: string | null | undefined) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
-/** Ad headline from the Click-to-WhatsApp referral, or its id when the ad had no headline. */
-const adLabel = (headline: string | null | undefined, id: string | null | undefined) => (headline ? `“${headline}”` : id ? `ad ${id}` : '');
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** Save a change to the open contact; `okMsg` is shown when it worked. */
@@ -595,8 +594,8 @@ function Conversation({ convo, me, staff, numbers, showDetails, onToggleDetails,
           </div>
           <div className="text-xs text-slate-500 font-mono truncate">+{c.phone}{otherWaName(c) && <span className="font-sans" data-testid="wa-name"> · WhatsApp: {otherWaName(c)}</span>}{c.source ? <span className="font-sans"> · {c.source}</span> : null}
             {multi && lastNumber && <span className="font-sans" title="The business number they last wrote to"> · Wrote to {numberName(lastNumber)}</span>}
-            {adLabel(c.last_ad_headline, c.last_ad_id) && <span className="font-sans" title="The ad they last came through"> · From ad: {adLabel(c.last_ad_headline, c.last_ad_id)}</span>}
           </div>
+          {(c.first_ad_id || c.last_ad_id) && <div className="mt-0.5 min-w-0 flex"><AdSourceChip contact={c} /></div>}
         </div>
 
         <AssigneeSelect contact={c} me={me} staff={staff} onUpdate={onUpdate}
@@ -923,20 +922,14 @@ function DetailsPanel({ contact: c, notes, me, staff, onUpdate, onNotesChanged, 
           </div>
         </section>
 
+        <AdSourceCard key={`ad-${c.phone}`} contact={c} />
+
         <CustomerDetailsCard key={`details-${c.phone}`} phone={c.phone} showToast={showToast} />
 
         <ContactQueries key={c.phone} phone={c.phone} me={me} showToast={showToast} />
 
         <section className="text-xs text-slate-500 space-y-0.5 border-t border-slate-100 pt-3">
           <div>Source: <span className="text-slate-700">{c.source || '–'}</span></div>
-          {c.first_ad_id && (
-            <div>First ad: <span className="text-slate-700">{adLabel(c.first_ad_headline, c.first_ad_id)}</span>
-              {c.first_ad_at && <span> ({new Date(c.first_ad_at).toLocaleDateString()})</span>}</div>
-          )}
-          {c.last_ad_id && (c.last_ad_id !== c.first_ad_id || c.last_ad_at !== c.first_ad_at) && (
-            <div>Latest ad: <span className="text-slate-700">{adLabel(c.last_ad_headline, c.last_ad_id)}</span>
-              {c.last_ad_at && <span> ({new Date(c.last_ad_at).toLocaleDateString()})</span>}</div>
-          )}
           <div>First contact: <span className="text-slate-700">{c.created_at ? new Date(c.created_at).toLocaleDateString() : '–'}</span></div>
           <div>Last customer message: <span className="text-slate-700">{c.last_inbound_at ? new Date(c.last_inbound_at).toLocaleString() : '–'}</span></div>
         </section>

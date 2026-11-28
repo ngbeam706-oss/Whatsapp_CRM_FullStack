@@ -138,7 +138,7 @@ export default function PipelineScreen({ onOpenChat, showToast }: Props) {
                               <div className="text-xs font-semibold text-slate-800 truncate">{displayName(c)}</div>
                               <ReturnedBadge contact={c} />
                               <ImportedBadge contact={c} />
-                              <div className="text-xs text-slate-400">{shortTime(c.last_contacted_at)}{c.source ? ` · ${c.source}` : ''}</div>
+                              <div className="text-xs text-slate-400 truncate" title={c.last_ad_headline ? `From ad: “${c.last_ad_headline}”` : undefined}>{shortTime(c.last_contacted_at)}{c.source ? ` · ${c.source}` : ''}{c.last_ad_headline ? ` · “${c.last_ad_headline}”` : ''}</div>
                             </div>
                             {(c.unread_count ?? 0) > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-wa-green text-white text-2xs font-bold flex items-center justify-center">{c.unread_count}</span>}
                           </div>
